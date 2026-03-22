@@ -1,0 +1,31 @@
+# Data Scraper Service Dependencies
+
+# Web Framework
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+
+# HTTP Client
+httpx==0.25.2
+aiohttp==3.9.1
+
+# HTML Parsing
+beautifulsoup4==4.12.2
+lxml==5.1.0
+
+# Message Queue
+pika==1.3.2
+aio-pika==9.4.0
+
+# Data Validation
+pydantic==2.5.2
+pydantic-settings==2.1.0
+
+# Database
+asyncpg==0.29.0
+psycopg2-binary==2.9.9
+
+# Utilities
+python-dotenv==1.0.0
+python-json-logger==2.0.7
+tenacity==8.2.3
+fake-useragent==1.4.0

@@ -1,0 +1,18 @@
+# Logs
+*.log
+springboot-all.log
+springboot-output.txt
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Playwright
+.playwright-mcp/
+
+# ML trained models (large binary files)
+ml/models/*.pkl

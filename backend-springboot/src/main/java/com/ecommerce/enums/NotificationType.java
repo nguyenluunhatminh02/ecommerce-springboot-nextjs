@@ -1,0 +1,19 @@
+package com.ecommerce.enums;
+
+public enum NotificationType {
+    ORDER_PLACED,
+    ORDER_CONFIRMED,
+    ORDER_SHIPPED,
+    ORDER_DELIVERED,
+    ORDER_CANCELLED,
+    PAYMENT_SUCCESS,
+    PAYMENT_FAILED,
+    REFUND_PROCESSED,
+    REVIEW_REPLY,
+    PROMOTION,
+    PRICE_DROP,
+    BACK_IN_STOCK,
+    ACCOUNT_ACTIVITY,
+    SYSTEM_MESSAGE,
+    CHAT_MESSAGE
+}

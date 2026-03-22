@@ -1,0 +1,1024 @@
+{
+	"info": {
+		"_postman_id": "auth-ecommerce-2026",
+		"name": "E-Commerce Auth API",
+		"description": "Complete Auth API test collection for E-Commerce Platform.\n\nSetup: Run Register or Login first — tokens are auto-saved to variables.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:8081",
+			"type": "string"
+		},
+		{
+			"key": "accessToken",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "refreshToken",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "userEmail",
+			"value": "testuser@example.com",
+			"type": "string"
+		},
+		{
+			"key": "userPassword",
+			"value": "Password1!",
+			"type": "string"
+		},
+		{
+			"key": "resetToken",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "verifyToken",
+			"value": "",
+			"type": "string"
+		}
+	],
+	"item": [
+		{
+			"name": "1. Register",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"if (pm.response.code === 201) {",
+							"    var jsonData = pm.response.json();",
+							"    pm.collectionVariables.set('accessToken', jsonData.data.accessToken);",
+							"    pm.collectionVariables.set('refreshToken', jsonData.data.refreshToken);",
+							"    pm.test('Register successful - status 201', function () {",
+							"        pm.expect(jsonData.success).to.be.true;",
+							"        pm.expect(jsonData.data.accessToken).to.be.a('string');",
+							"        pm.expect(jsonData.data.refreshToken).to.be.a('string');",
+							"        pm.expect(jsonData.data.tokenType).to.eql('Bearer');",
+							"        pm.expect(jsonData.data.user.email).to.eql(pm.collectionVariables.get('userEmail'));",
+							"        pm.expect(jsonData.data.user.role).to.eql('ROLE_CUSTOMER');",
+							"    });",
+							"} else if (pm.response.code === 409) {",
+							"    pm.test('Register conflict - email exists', function () {",
+							"        pm.expect(pm.response.json().success).to.be.false;",
+							"    });",
+							"}"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"firstName\": \"Test\",\n    \"lastName\": \"User\",\n    \"email\": \"{{userEmail}}\",\n    \"password\": \"{{userPassword}}\",\n    \"phone\": \"0123456789\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/register",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "register"]
+				}
+			}
+		},
+		{
+			"name": "2. Register - Duplicate Email (409)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Duplicate email returns 409', function () {",
+							"    pm.response.to.have.status(409);",
+							"    pm.expect(pm.response.json().success).to.be.false;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"firstName\": \"Test\",\n    \"lastName\": \"User\",\n    \"email\": \"{{userEmail}}\",\n    \"password\": \"{{userPassword}}\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/register",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "register"]
+				}
+			}
+		},
+		{
+			"name": "3. Register - Weak Password (400)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Weak password returns 400', function () {",
+							"    pm.response.to.have.status(400);",
+							"    pm.expect(pm.response.json().success).to.be.false;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"firstName\": \"Test\",\n    \"lastName\": \"User\",\n    \"email\": \"weak@example.com\",\n    \"password\": \"weakpass\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/register",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "register"]
+				}
+			}
+		},
+		{
+			"name": "4. Register - Invalid Email (400)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Invalid email returns 400', function () {",
+							"    pm.response.to.have.status(400);",
+							"    pm.expect(pm.response.json().success).to.be.false;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"firstName\": \"Test\",\n    \"lastName\": \"User\",\n    \"email\": \"not-an-email\",\n    \"password\": \"Password1!\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/register",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "register"]
+				}
+			}
+		},
+		{
+			"name": "5. Login",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Login successful - status 200', function () {",
+							"    pm.response.to.have.status(200);",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.success).to.be.true;",
+							"    pm.expect(jsonData.data.accessToken).to.be.a('string');",
+							"    pm.expect(jsonData.data.refreshToken).to.be.a('string');",
+							"    pm.expect(jsonData.data.user).to.be.an('object');",
+							"    pm.collectionVariables.set('accessToken', jsonData.data.accessToken);",
+							"    pm.collectionVariables.set('refreshToken', jsonData.data.refreshToken);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"email\": \"{{userEmail}}\",\n    \"password\": \"{{userPassword}}\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/login",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "login"]
+				}
+			}
+		},
+		{
+			"name": "6. Login - Wrong Password (401)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Wrong password returns 401', function () {",
+							"    pm.response.to.have.status(401);",
+							"    pm.expect(pm.response.json().success).to.be.false;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"email\": \"{{userEmail}}\",\n    \"password\": \"WrongPass1!\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/login",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "login"]
+				}
+			}
+		},
+		{
+			"name": "7. Login - Non-existent User (401)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Non-existent user returns 401', function () {",
+							"    pm.response.to.have.status(401);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"email\": \"nonexistent@example.com\",\n    \"password\": \"Password1!\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/login",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "login"]
+				}
+			}
+		},
+		{
+			"name": "8. Refresh Token",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Token refreshed - status 200', function () {",
+							"    pm.response.to.have.status(200);",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.success).to.be.true;",
+							"    pm.expect(jsonData.data.accessToken).to.be.a('string');",
+							"    pm.collectionVariables.set('accessToken', jsonData.data.accessToken);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"refreshToken\": \"{{refreshToken}}\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/refresh-token",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "refresh-token"]
+				}
+			}
+		},
+		{
+			"name": "9. Refresh Token - Invalid (400)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Invalid refresh token returns 400', function () {",
+							"    pm.response.to.have.status(400);",
+							"    pm.expect(pm.response.json().success).to.be.false;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"refreshToken\": \"invalid-refresh-token\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/refresh-token",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "refresh-token"]
+				}
+			}
+		},
+		{
+			"name": "10. Get Current User (Protected)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Get current user - status 200', function () {",
+							"    pm.response.to.have.status(200);",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.success).to.be.true;",
+							"    pm.expect(jsonData.data.email).to.eql(pm.collectionVariables.get('userEmail'));",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{accessToken}}"
+					}
+				],
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/users/me",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "users", "me"]
+				}
+			}
+		},
+		{
+			"name": "11. Get Current User - No Token (401)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('No token returns 401', function () {",
+							"    pm.response.to.have.status(401);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/users/me",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "users", "me"]
+				}
+			}
+		},
+		{
+			"name": "12. Change Password",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Password changed - status 200', function () {",
+							"    pm.response.to.have.status(200);",
+							"    pm.expect(pm.response.json().success).to.be.true;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{accessToken}}"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"currentPassword\": \"{{userPassword}}\",\n    \"newPassword\": \"NewPassword1!\",\n    \"confirmPassword\": \"NewPassword1!\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/users/me/password",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "users", "me", "password"]
+				}
+			}
+		},
+		{
+			"name": "13. Login with New Password",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Login with new password - status 200', function () {",
+							"    pm.response.to.have.status(200);",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.success).to.be.true;",
+							"    pm.collectionVariables.set('accessToken', jsonData.data.accessToken);",
+							"    pm.collectionVariables.set('refreshToken', jsonData.data.refreshToken);",
+							"    pm.collectionVariables.set('userPassword', 'NewPassword1!');",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"email\": \"{{userEmail}}\",\n    \"password\": \"NewPassword1!\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/login",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "login"]
+				}
+			}
+		},
+		{
+			"name": "14. Forgot Password",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Forgot password - status 200 (always)', function () {",
+							"    pm.response.to.have.status(200);",
+							"    pm.expect(pm.response.json().success).to.be.true;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"email\": \"{{userEmail}}\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/forgot-password",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "forgot-password"]
+				}
+			}
+		},
+		{
+			"name": "15. Forgot Password - Non-existent Email (still 200)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Non-existent email still returns 200 (no email enumeration)', function () {",
+							"    pm.response.to.have.status(200);",
+							"    pm.expect(pm.response.json().success).to.be.true;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"email\": \"nonexistent@example.com\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/forgot-password",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "forgot-password"]
+				}
+			}
+		},
+		{
+			"name": "16. Reset Password - Invalid Token (400)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Invalid reset token returns 400', function () {",
+							"    pm.response.to.have.status(400);",
+							"    pm.expect(pm.response.json().success).to.be.false;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"token\": \"invalid-reset-token\",\n    \"newPassword\": \"ResetPass1!\",\n    \"confirmPassword\": \"ResetPass1!\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/reset-password",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "reset-password"]
+				}
+			}
+		},
+		{
+			"name": "17. Verify Email - Invalid Token (400)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Invalid verify token returns 400', function () {",
+							"    pm.response.to.have.status(400);",
+							"    pm.expect(pm.response.json().success).to.be.false;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/verify-email?token=invalid-token",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "verify-email"],
+					"query": [
+						{
+							"key": "token",
+							"value": "invalid-token"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "18. Resend Verification Email",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Resend verification - status 200', function () {",
+							"    pm.response.to.have.status(200);",
+							"    pm.expect(pm.response.json().success).to.be.true;",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/resend-verification?email={{userEmail}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "resend-verification"],
+					"query": [
+						{
+							"key": "email",
+							"value": "{{userEmail}}"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "19. Logout",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Logout successful - status 200', function () {",
+							"    pm.response.to.have.status(200);",
+							"    pm.expect(pm.response.json().success).to.be.true;",
+							"    pm.expect(pm.response.json().message).to.eql('Logged out successfully');",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{accessToken}}"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"refreshToken\": \"{{refreshToken}}\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/logout",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "logout"]
+				}
+			}
+		},
+		{
+			"name": "20. Access After Logout (should fail 401)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Access after logout returns 401 (token blacklisted)', function () {",
+							"    pm.response.to.have.status(401);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{accessToken}}"
+					}
+				],
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/users/me",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "users", "me"]
+				}
+			}
+		},
+		{
+			"name": "21. Re-login for Logout All test",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Re-login successful', function () {",
+							"    pm.response.to.have.status(200);",
+							"    var jsonData = pm.response.json();",
+							"    pm.collectionVariables.set('accessToken', jsonData.data.accessToken);",
+							"    pm.collectionVariables.set('refreshToken', jsonData.data.refreshToken);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"email\": \"{{userEmail}}\",\n    \"password\": \"{{userPassword}}\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/login",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "login"]
+				}
+			}
+		},
+		{
+			"name": "22. Logout All Devices",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Logout all devices - status 200', function () {",
+							"    pm.response.to.have.status(200);",
+							"    pm.expect(pm.response.json().success).to.be.true;",
+							"    pm.expect(pm.response.json().message).to.eql('Logged out from all devices');",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{accessToken}}"
+					}
+				],
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/logout-all",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "logout-all"]
+				}
+			}
+		},
+		{
+			"name": "23. Update Profile",
+			"event": [
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							"// Re-login first since we logged out",
+							"const baseUrl = pm.collectionVariables.get('baseUrl');",
+							"const email = pm.collectionVariables.get('userEmail');",
+							"const password = pm.collectionVariables.get('userPassword');",
+							"pm.sendRequest({",
+							"    url: baseUrl + '/api/v1/auth/login',",
+							"    method: 'POST',",
+							"    header: { 'Content-Type': 'application/json' },",
+							"    body: { mode: 'raw', raw: JSON.stringify({ email, password }) }",
+							"}, function (err, res) {",
+							"    if (res.code === 200) {",
+							"        var data = res.json().data;",
+							"        pm.collectionVariables.set('accessToken', data.accessToken);",
+							"        pm.collectionVariables.set('refreshToken', data.refreshToken);",
+							"    }",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				},
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Profile updated - status 200', function () {",
+							"    pm.response.to.have.status(200);",
+							"    pm.expect(pm.response.json().success).to.be.true;",
+							"    pm.expect(pm.response.json().data.firstName).to.eql('Updated');",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "PUT",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{accessToken}}"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"firstName\": \"Updated\",\n    \"lastName\": \"User\",\n    \"phone\": \"0987654321\",\n    \"gender\": \"MALE\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/users/me",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "users", "me"]
+				}
+			}
+		},
+		{
+			"name": "24. Security Headers Check",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Has X-Content-Type-Options', function () {",
+							"    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+							"});",
+							"pm.test('Has X-Frame-Options', function () {",
+							"    pm.expect(pm.response.headers.get('X-Frame-Options')).to.eql('DENY');",
+							"});",
+							"pm.test('Has Cache-Control', function () {",
+							"    pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-cache');",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"email\": \"{{userEmail}}\",\n    \"password\": \"{{userPassword}}\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/login",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "login"]
+				}
+			}
+		},
+		{
+			"name": "25. OAuth2 - Get Providers",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Returns OAuth2 providers list', function () {",
+							"    pm.response.to.have.status(200);",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.success).to.be.true;",
+							"    pm.expect(jsonData.data).to.be.an('array');",
+							"    pm.expect(jsonData.data.length).to.be.at.least(2);",
+							"    var google = jsonData.data.find(p => p.name === 'google');",
+							"    var github = jsonData.data.find(p => p.name === 'github');",
+							"    pm.expect(google).to.not.be.undefined;",
+							"    pm.expect(github).to.not.be.undefined;",
+							"    pm.expect(google.authUrl).to.eql('/oauth2/authorize/google');",
+							"    pm.expect(github.authUrl).to.eql('/oauth2/authorize/github');",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/api/v1/auth/oauth2/providers",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "v1", "auth", "oauth2", "providers"]
+				}
+			}
+		},
+		{
+			"name": "26. OAuth2 - Google Login (Browser)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"// This request redirects to Google OAuth2 consent screen.",
+							"// In Postman, it will show a redirect response (302).",
+							"// To test fully, open this URL in a browser.",
+							"pm.test('Google OAuth2 redirect', function () {",
+							"    pm.expect(pm.response.code).to.be.oneOf([200, 302]);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/oauth2/authorize/google",
+					"host": ["{{baseUrl}}"],
+					"path": ["oauth2", "authorize", "google"]
+				},
+				"description": "Opens Google OAuth2 login. Best tested in browser — redirects to Google consent screen."
+			}
+		},
+		{
+			"name": "27. OAuth2 - GitHub Login (Browser)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"// This request redirects to GitHub OAuth2 consent screen.",
+							"// In Postman, it will show a redirect response (302).",
+							"// To test fully, open this URL in a browser.",
+							"pm.test('GitHub OAuth2 redirect', function () {",
+							"    pm.expect(pm.response.code).to.be.oneOf([200, 302]);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/oauth2/authorize/github",
+					"host": ["{{baseUrl}}"],
+					"path": ["oauth2", "authorize", "github"]
+				},
+				"description": "Opens GitHub OAuth2 login. Best tested in browser — redirects to GitHub consent screen."
+			}
+		}
+	]
+}
