@@ -128,25 +128,24 @@ public class OrderService {
         cart.setTotalItems(0);
         cartRepository.save(cart);
 
-        // Execute Order Saga for each order (validates, reserves inventory, processes payment, confirms)
         for (Order savedOrder : orders) {
-            orderSagaOrchestrator.startSaga(savedOrder);
-        }
-
-        // Chain of Responsibility: Validate each order through the pipeline
-        for (Order savedOrder : orders) {
+            // Fix Bug 3: Execute validation pipeline BEFORE saga starts
             orderValidationPipeline.validate(savedOrder);
+
+            // Execute Order Saga for each order (reserves inventory, processes payment, confirms)
+            orderSagaOrchestrator.startSaga(savedOrder);
+
+            // Fix Bug 2: Publish outbox event and audit log for ALL orders, not just the first one
+            Map<String, Object> eventData = outboxEventFactory.createOrderCreatedEvent(savedOrder);
+            outboxService.saveEvent("Order", savedOrder.getId().toString(),
+                    "ORDER_CREATED", KafkaConfig.TOPIC_ORDER_CREATED, eventData);
+
+            // Decorator: Audit log the order creation
+            auditLogDecorator.logOrderAction(savedOrder.getId().toString(), "CREATE",
+                    "Order " + savedOrder.getOrderNumber() + " created");
         }
 
-        // Publish outbox event using Factory pattern
         Order mainOrder = orders.get(0);
-        Map<String, Object> eventData = outboxEventFactory.createOrderCreatedEvent(mainOrder);
-        outboxService.saveEvent("Order", mainOrder.getId().toString(),
-                "ORDER_CREATED", KafkaConfig.TOPIC_ORDER_CREATED, eventData);
-
-        // Decorator: Audit log the order creation
-        auditLogDecorator.logOrderAction(mainOrder.getId().toString(), "CREATE",
-                "Order " + mainOrder.getOrderNumber() + " created with " + orders.size() + " sub-orders");
 
         log.info("Created {} order(s) for user {} with saga orchestration", orders.size(), userId);
         return orderMapper.toResponse(mainOrder);
@@ -335,6 +334,10 @@ public class OrderService {
     private void applyCoupon(Order order, String couponCode) {
         couponRepository.findByCodeAndIsActiveTrue(couponCode).ifPresent(coupon -> {
             if (!coupon.isValid()) return;
+            
+            // Fix Bug 1: Only apply coupon if it belongs to the same shop, or is a system coupon (shop == null)
+            if (coupon.getShop() != null && !coupon.getShop().getId().equals(order.getShop().getId())) return;
+            
             if (coupon.getMinOrderAmount() != null && order.getSubtotal().compareTo(coupon.getMinOrderAmount()) < 0) return;
 
             BigDecimal discount;

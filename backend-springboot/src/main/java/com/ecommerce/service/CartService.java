@@ -27,6 +27,7 @@ public class CartService {
     private final ProductRepository productRepository;
     private final ProductVariantRepository productVariantRepository;
     private final UserRepository userRepository;
+    private final CouponRepository couponRepository;
 
     @Transactional
     public CartResponse addToCart(UUID userId, AddToCartRequest request) {
@@ -154,7 +155,16 @@ public class CartService {
     public CartResponse applyCoupon(UUID userId, String couponCode) {
         Cart cart = cartRepository.findByUserId(userId)
             .orElseThrow(() -> new ResourceNotFoundException("Cart not found"));
+            
+        Coupon coupon = couponRepository.findByCodeAndIsActiveTrue(couponCode)
+            .orElseThrow(() -> new BadRequestException("Invalid or expired coupon"));
+            
+        if (!coupon.isValid()) {
+            throw new BadRequestException("Coupon is expired or fully used");
+        }
+        
         cart.setCouponCode(couponCode);
+        recalculateCart(cart);
         cart = cartRepository.save(cart);
         return mapToResponse(cart);
     }
@@ -186,7 +196,7 @@ public class CartService {
     }
 
     private void recalculateCart(Cart cart) {
-        BigDecimal total = cart.getItems().stream()
+        BigDecimal subTotal = cart.getItems().stream()
             .map(CartItem::getSubtotal)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
@@ -194,12 +204,34 @@ public class CartService {
             .mapToInt(CartItem::getQuantity)
             .sum();
 
+        if (cart.getCouponCode() != null) {
+            couponRepository.findByCodeAndIsActiveTrue(cart.getCouponCode()).ifPresentOrElse(coupon -> {
+                if (coupon.isValid() && (coupon.getMinOrderAmount() == null || subTotal.compareTo(coupon.getMinOrderAmount()) >= 0)) {
+                    BigDecimal discount;
+                    if ("PERCENTAGE".equals(coupon.getDiscountType().name())) {
+                        discount = subTotal.multiply(coupon.getDiscountValue()).divide(BigDecimal.valueOf(100));
+                        if (coupon.getMaxDiscountAmount() != null && discount.compareTo(coupon.getMaxDiscountAmount()) > 0) {
+                            discount = coupon.getMaxDiscountAmount();
+                        }
+                    } else {
+                        discount = coupon.getDiscountValue();
+                    }
+                    cart.setDiscountAmount(discount);
+                } else {
+                    cart.setDiscountAmount(BigDecimal.ZERO);
+                }
+            }, () -> cart.setDiscountAmount(BigDecimal.ZERO));
+        } else {
+            cart.setDiscountAmount(BigDecimal.ZERO);
+        }
+            
+        BigDecimal finalTotal = subTotal;
         if (cart.getDiscountAmount() != null && cart.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {
-            total = total.subtract(cart.getDiscountAmount());
-            if (total.compareTo(BigDecimal.ZERO) < 0) total = BigDecimal.ZERO;
+            finalTotal = finalTotal.subtract(cart.getDiscountAmount());
+            if (finalTotal.compareTo(BigDecimal.ZERO) < 0) finalTotal = BigDecimal.ZERO;  
         }
 
-        cart.setTotalAmount(total);
+        cart.setTotalAmount(finalTotal);
         cart.setTotalItems(totalItems);
     }
 

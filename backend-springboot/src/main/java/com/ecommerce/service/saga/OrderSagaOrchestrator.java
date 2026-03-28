@@ -19,18 +19,22 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 /**
- * Order Saga Orchestrator - Manages the distributed transaction for order creation.
- * 
+ * Order Saga Orchestrator - Manages the order creation workflow within a monolith.
+ *
+ * <p>Since all repositories share the same database, this orchestrator leverages
+ * the caller's {@code @Transactional} boundary for atomicity. If any step fails,
+ * the exception propagates and the entire transaction is rolled back automatically
+ * by the database — no manual compensation needed.</p>
+ *
+ * <p>The saga instance and step logs serve as an <strong>audit trail</strong> of the
+ * order creation process. On success, they are committed together with the business data.
+ * On failure, everything is rolled back atomically.</p>
+ *
  * Saga Steps:
  * 1. VALIDATE_ORDER - Validate order data and user
  * 2. RESERVE_INVENTORY - Reserve stock for all items
  * 3. PROCESS_PAYMENT - Process payment (mark pending)
  * 4. CONFIRM_ORDER - Confirm the order
- * 
- * Compensation (rollback) on failure:
- * - COMPENSATE_INVENTORY - Release reserved stock
- * - COMPENSATE_PAYMENT - Cancel/refund payment
- * - CANCEL_ORDER - Mark order as failed
  */
 @Slf4j
 @Service
@@ -42,10 +46,19 @@ public class OrderSagaOrchestrator {
     private final ProductRepository productRepository;
     private final OutboxService outboxService;
     private final ObjectMapper objectMapper;
+    private final SagaAuditService sagaAuditService;
 
     private static final String SAGA_TYPE = "CREATE_ORDER";
 
-    @Transactional
+    /**
+     * Executes the order saga within the caller's transaction boundary.
+     * <p>
+     * NOTE: This method intentionally does NOT declare {@code @Transactional}.
+     * It participates in the caller's transaction (e.g., {@code OrderService.createOrder()}).
+     * If any step throws an exception, it propagates up and the entire transaction
+     * is rolled back by the database — including saga logs, inventory changes, and order state.
+     * </p>
+     */
     public void startSaga(Order order) {
         log.info("Starting order saga for order: {}", order.getOrderNumber());
 
@@ -57,48 +70,37 @@ public class OrderSagaOrchestrator {
                 .payload(order.getOrderNumber())
                 .build();
 
-        saga = sagaInstanceRepository.save(saga);
+        saga = sagaAuditService.saveSagaInstance(saga);
 
-        try {
-            // Step 1: Validate
-            executeStep(saga, "VALIDATE_ORDER", () -> validateOrder(order));
+        // Step 1: Validate
+        executeStep(saga, "VALIDATE_ORDER", () -> validateOrder(order));
 
-            // Step 2: Reserve Inventory
-            executeStep(saga, "RESERVE_INVENTORY", () -> reserveInventory(order));
+        // Step 2: Reserve Inventory
+        executeStep(saga, "RESERVE_INVENTORY", () -> reserveInventory(order));
 
-            // Step 3: Process Payment (mark as processing)
-            executeStep(saga, "PROCESS_PAYMENT", () -> processPayment(order));
+        // Step 3: Process Payment (mark as processing)
+        executeStep(saga, "PROCESS_PAYMENT", () -> processPayment(order));
 
-            // Step 4: Confirm Order
-            executeStep(saga, "CONFIRM_ORDER", () -> confirmOrder(order));
+        // Step 4: Confirm Order
+        executeStep(saga, "CONFIRM_ORDER", () -> confirmOrder(order));
 
-            // Saga completed successfully
-            saga.setStatus("COMPLETED");
-            saga.setCompletedAt(LocalDateTime.now());
-            saga.setCurrentStep("DONE");
-            sagaInstanceRepository.save(saga);
+        // Saga completed successfully
+        saga.setStatus("COMPLETED");
+        saga.setCompletedAt(LocalDateTime.now());
+        saga.setCurrentStep("DONE");
+        sagaAuditService.saveSagaInstance(saga);
 
-            // Publish event via outbox
-            Map<String, Object> eventData = new LinkedHashMap<>();
-            eventData.put("orderId", order.getId().toString());
-            eventData.put("orderNumber", order.getOrderNumber());
-            eventData.put("userId", order.getUser().getId().toString());
-            eventData.put("totalAmount", order.getTotalAmount());
-            eventData.put("status", order.getStatus().name());
-            outboxService.saveEvent("Order", order.getId().toString(),
-                    "ORDER_SAGA_COMPLETED", KafkaConfig.TOPIC_ORDER_CREATED, eventData);
+        // Publish event via outbox (committed atomically with all the above)
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("orderId", order.getId().toString());
+        eventData.put("orderNumber", order.getOrderNumber());
+        eventData.put("userId", order.getUser().getId().toString());
+        eventData.put("totalAmount", order.getTotalAmount());
+        eventData.put("status", order.getStatus().name());
+        outboxService.saveEvent("Order", order.getId().toString(),
+                "ORDER_SAGA_COMPLETED", KafkaConfig.TOPIC_ORDER_CREATED, eventData);
 
-            log.info("Order saga completed successfully for order: {}", order.getOrderNumber());
-
-        } catch (Exception e) {
-            log.error("Order saga failed for order {}: {}", order.getOrderNumber(), e.getMessage());
-            saga.setStatus("COMPENSATING");
-            saga.setErrorMessage(e.getMessage());
-            sagaInstanceRepository.save(saga);
-
-            // Execute compensation
-            compensate(saga, order);
-        }
+        log.info("Order saga completed successfully for order: {}", order.getOrderNumber());
     }
 
     private void executeStep(SagaInstance saga, String stepName, Runnable action) {
@@ -108,16 +110,20 @@ public class OrderSagaOrchestrator {
                 .build();
         saga.addStepLog(stepLog);
         saga.setCurrentStep(stepName);
-        sagaInstanceRepository.save(saga);
+        saga = sagaAuditService.saveSagaInstance(saga);
 
         try {
             action.run();
             stepLog.setStatus("COMPLETED");
             stepLog.setCompletedAt(LocalDateTime.now());
+            // Need to save success too
+            sagaAuditService.saveSagaInstance(saga);
         } catch (Exception e) {
             stepLog.setStatus("FAILED");
             stepLog.setErrorMessage(e.getMessage());
             stepLog.setCompletedAt(LocalDateTime.now());
+            saga.setStatus("FAILED");
+            sagaAuditService.saveSagaInstance(saga);
             throw e;
         }
     }
@@ -166,11 +172,32 @@ public class OrderSagaOrchestrator {
         log.debug("Order confirmed: {}", order.getOrderNumber());
     }
 
-    // ==================== COMPENSATION ====================
+    // ==================== COMPENSATION (for admin/scheduled recovery) ====================
 
+    /**
+     * Manual compensation for edge cases (e.g., admin-triggered cancellation,
+     * scheduled job for stuck orders). This runs in its OWN transaction,
+     * separate from the original order creation flow.
+     * <p>
+     * In the normal monolith flow, compensation is NOT needed because the DB
+     * rolls back atomically. This method exists for scenarios like:
+     * - Admin cancelling a confirmed order
+     * - Scheduled cleanup of stuck orders
+     * - Future microservice migration
+     * </p>
+     */
     @Transactional
-    public void compensate(SagaInstance saga, Order order) {
+    public void compensate(UUID orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new BadRequestException("Order not found: " + orderId));
+
+        SagaInstance saga = sagaInstanceRepository.findByCorrelationId(orderId.toString())
+                .orElseThrow(() -> new BadRequestException("Saga not found for order: " + orderId));
+
         log.info("Compensating saga for order: {}", order.getOrderNumber());
+
+        saga.setStatus("COMPENSATING");
+        saga.setErrorMessage("Manual compensation triggered");
 
         List<SagaStepLog> completedSteps = saga.getStepLogs().stream()
                 .filter(s -> "COMPLETED".equals(s.getStatus()))

@@ -77,10 +77,10 @@ describe('priceAlertService', () => {
     expect(mockDelete).toHaveBeenCalledWith('/price-alerts/1');
   });
 
-  it('deactivate calls PATCH /price-alerts/:id/deactivate', async () => {
+  it('deactivate calls PATCH /price-alerts/:id/toggle', async () => {
     mockPatch.mockResolvedValue({});
     await priceAlertService.deactivate(1);
-    expect(mockPatch).toHaveBeenCalledWith('/price-alerts/1/deactivate');
+    expect(mockPatch).toHaveBeenCalledWith('/price-alerts/1/toggle');
   });
 });
 
